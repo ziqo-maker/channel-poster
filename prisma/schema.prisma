@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         Int       @id @default(autoincrement())
+  telegramId String    @unique @db.VarChar(32)
+  firstName  String?   @db.VarChar(255)
+  username   String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+  channels   Channel[]
+}
+
+model Channel {
+  id           Int       @id @default(autoincrement())
+  chatId       String    @unique @db.VarChar(32)
+  title        String    @db.VarChar(255)
+  username     String?   @db.VarChar(64)
+  message      String?   @db.Text
+  active       Boolean   @default(true)
+  lastPostedAt DateTime?
+  createdAt    DateTime  @default(now())
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs         PostLog[]
+
+  @@index([userId])
+  @@index([active, lastPostedAt])
+}
+
+model PostLog {
+  id        Int      @id @default(autoincrement())
+  channelId Int
+  success   Boolean
+  messageId Int?
+  error     String?  @db.Text
+  createdAt DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId])
+}
