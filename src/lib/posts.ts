@@ -42,9 +42,9 @@ export function buildTestCaption(code: string): string {
   
   return (
     `${base}\n\n` +
-    `🎁 Promo code: <code>${code}</code>\n` +
-    `Open the mini-app and redeem it. The first ${MAX_REWARDED_REDEMPTIONS_PER_CODE} users to do so earn ${USER_REWARD_LABEL} USDT each, ` +
-    `and this channel’s owner earns ${OWNER_REWARD_LABEL} USDT for each of them.\n` +
+    `🎁 Promo code: <code>${code}</code>\n\n` +
+    `The first 75 users to complete this will earn 0.00125 USDT each.\n` +
+    `Redeem your code and claim your FREE USDT before all rewards are claimed!\n\n` +
     `Valid until ${lastDay} (UTC).`
   );
 }
