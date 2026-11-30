@@ -71,5 +71,5 @@ export async function renderPromoImage(code: string, opts: { test?: boolean } = 
   );
 
   const overlayFit = await sharp(overlay).resize(W, H, { fit: "fill" }).png().toBuffer();
-  return sharp(picture).composite([{ input: overlayFit }]).jpeg({ quality: 88 }).toBuffer();
+  return sharp(picture).jpeg({ quality: 88 }).toBuffer();
 }
