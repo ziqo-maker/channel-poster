@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   try {
-    const photo = await renderPromoImage(TEST_CODE, { test: true });
+    const photo = await renderPromoImage(TEST_CODE, { test: false });
     await tgSendPhoto({ chatId: channel.chatId, photo, caption: buildTestCaption(TEST_CODE), replyMarkup: redeemMarkup() });
   } catch (e) {
     if (e instanceof TgError) {
