@@ -26,6 +26,10 @@ model User {
   firstName   String?       @db.VarChar(255)
   username    String?       @db.VarChar(64)
   balance     Decimal       @default(0) @db.Decimal(18, 8)
+  refCode     String?       @unique @db.VarChar(16)
+  referredById Int?
+  referredBy  User?         @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals   User[]        @relation("Referrals")
   createdAt   DateTime      @default(now())
   channels    Channel[]
   redemptions Redemption[]
@@ -48,6 +52,7 @@ model Channel {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   promoCodes   PromoCode[]
   logs         PostLog[]
+  photo        ChannelPhoto?
 
   @@index([userId])
   @@index([status, lastPostedAt])
@@ -115,4 +120,12 @@ model PromoTemplate {
   image      Bytes
   uploadedBy String?  @db.VarChar(32)
   updatedAt  DateTime @updatedAt
+}
+
+/// Cached profile picture of a channel (160x160 JPEG from Telegram), refreshed daily on demand.
+model ChannelPhoto {
+  channelId Int      @id
+  image     Bytes
+  fetchedAt DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
 }

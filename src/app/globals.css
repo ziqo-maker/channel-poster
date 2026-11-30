@@ -90,3 +90,9 @@ a { color: var(--link); }
 .status.bad { color: var(--danger); }
 
 .preview { width: 100%; display: block; border-radius: 10px; }
+
+.tabs button { font-size: 14px; }
+.who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.grow { min-width: 0; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex: none; background: var(--bg); }
+.avatar.fallback { display: flex; align-items: center; justify-content: center; font-weight: 600; background: var(--btn); color: var(--btn-text); }

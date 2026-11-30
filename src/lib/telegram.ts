@@ -91,3 +91,12 @@ export async function notify(telegramId: string, text: string) {
     /* ignore */
   }
 }
+
+/** Downloads a file by file_id on the server (the file URL contains the bot token, so never send it to clients). */
+export async function tgDownloadFile(fileId: string): Promise<Buffer> {
+  const file = await tg<{ file_path?: string }>("getFile", { file_id: fileId });
+  if (!file.file_path) throw new TgError(404, "File not found");
+  const res = await fetch(`https://api.telegram.org/file/bot${token()}/${file.file_path}`, { cache: "no-store" });
+  if (!res.ok) throw new TgError(res.status, "Download failed");
+  return Buffer.from(await res.arrayBuffer());
+}

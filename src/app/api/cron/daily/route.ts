@@ -5,6 +5,7 @@ import { getOrCreatePromo } from "@/lib/promo";
 import { renderPromoImage } from "@/lib/promo-image";
 import { buildCaption, redeemMarkup } from "@/lib/posts";
 import { startOfUtcDay } from "@/lib/config";
+import { ensureRefCode } from "@/lib/referral";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,12 +33,13 @@ export async function GET(req: NextRequest) {
   for (const channel of channels) {
     try {
       const promo = await getOrCreatePromo(channel.id, today);
+      const ownerRef = channel.user.refCode ?? (await ensureRefCode(channel.user)).refCode;
       const photo = await renderPromoImage(promo.code);
       const msg = await tgSendPhoto({
         chatId: channel.chatId,
         photo,
         caption: buildCaption(promo.code, promo.expiresAt, now),
-        replyMarkup: redeemMarkup(promo.code),
+        replyMarkup: redeemMarkup(promo.code, ownerRef),
       });
 
       await prisma.$transaction([

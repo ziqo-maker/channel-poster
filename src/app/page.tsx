@@ -18,11 +18,14 @@ type Me = {
   userReward: string;
   ownerReward: string;
   maxPerCode: number;
+  refLink: string | null;
+  referrals: number;
   botUsername: string | null;
   ledger: { id: number; type: "REDEEM_USER" | "REDEEM_OWNER"; amount: string; createdAt: string }[];
 };
-type Tab = "channels" | "redeem" | "review";
+type Tab = "channels" | "approved" | "redeem" | "review";
 type Template = { hasCustom: boolean; preview: string | null };
+type ApprovedChannel = { id: number; title: string; username: string | null };
 
 declare global {
   interface Window {
@@ -37,9 +40,11 @@ export default function Home() {
   const [me, setMe] = useState<Me | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  const [approved, setApproved] = useState<ApprovedChannel[]>([]);
   const [template, setTemplate] = useState<Template | null>(null);
   const [handle, setHandle] = useState("");
   const [code, setCode] = useState("");
+  const [startRef, setStartRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -52,8 +57,13 @@ export default function Home() {
       setInitData(wa.initData);
       const start: string | undefined = wa.initDataUnsafe?.start_param;
       if (start) {
-        setCode(start.toUpperCase());
-        setTab("redeem");
+        // "<PROMO>_<REF>": promo code to prefill + the channel owner's referral code
+        const [promo, ref] = start.split("_");
+        if (promo) {
+          setCode(promo.toUpperCase());
+          setTab("redeem");
+        }
+        if (ref) setStartRef(ref.toUpperCase());
       }
     } else {
       setInitData("");
@@ -75,9 +85,10 @@ export default function Home() {
 
   const refresh = useCallback(async () => {
     try {
-      const [m, c] = await Promise.all([api("/api/me"), api("/api/channels")]);
+      const [m, c, a] = await Promise.all([api("/api/me"), api("/api/channels"), api("/api/channels/approved")]);
       setMe(m);
       setChannels(c.channels);
+      setApproved(a.channels);
       if (m.user.isAdmin) setPending((await api("/api/admin/channels")).channels);
     } catch (e) {
       setError((e as Error).message);
@@ -87,6 +98,13 @@ export default function Home() {
   useEffect(() => {
     if (initData) refresh();
   }, [initData, refresh]);
+
+  // Opened through a channel owner's referral link: record who referred this user.
+  useEffect(() => {
+    if (initData && startRef) {
+      api("/api/referral", { method: "POST", body: JSON.stringify({ ref: startRef }) }).catch(() => {});
+    }
+  }, [initData, startRef, api]);
 
   const loadTemplate = useCallback(async () => {
     try {
@@ -191,6 +209,24 @@ export default function Home() {
       return "Back to the default image.";
     });
 
+  async function copyRefLink() {
+    if (!me?.refLink) return;
+    try {
+      await navigator.clipboard.writeText(me.refLink);
+      setError("");
+      setNotice("Link copied.");
+    } catch {
+      setError("Couldn’t copy. Select the link and copy it manually.");
+    }
+  }
+
+  function openChannel(username: string) {
+    const url = `https://t.me/${username}`;
+    const wa = window.Telegram?.WebApp;
+    if (wa?.openTelegramLink) wa.openTelegramLink(url);
+    else window.open(url, "_blank");
+  }
+
   if (initData === null) return <main />;
 
   if (!initData) {
@@ -204,6 +240,7 @@ export default function Home() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "channels", label: "My channels" },
+    { id: "approved", label: "Approved" },
     { id: "redeem", label: "Redeem" },
     ...(me?.user.isAdmin ? [{ id: "review" as Tab, label: `Admin${pending.length ? ` (${pending.length})` : ""}` }] : []),
   ];
@@ -312,6 +349,61 @@ export default function Home() {
               ))}
             </div>
           )}
+
+          <h2>Your referral link</h2>
+          <div className="card">
+            <p className="hint">
+              Anyone who opens the mini-app through your link, or through the button on your channels’ posts, counts as
+              your referral.
+            </p>
+            {me?.refLink ? (
+              <>
+                <input
+                  readOnly
+                  value={me.refLink}
+                  aria-label="Your referral link"
+                  onFocus={(e) => e.target.select()}
+                />
+                <div className="row">
+                  <span className="hint">Referred users: {me.referrals}</span>
+                  <button className="ghost" onClick={copyRefLink}>Copy link</button>
+                </div>
+              </>
+            ) : (
+              <p className="hint">The referral link isn’t available yet. Set BOT_USERNAME on the server.</p>
+            )}
+          </div>
+        </>
+      )}
+
+      {tab === "approved" && (
+        <>
+          <h2>Approved channels</h2>
+          {approved.length === 0 ? (
+            <div className="empty">No approved channels yet.</div>
+          ) : (
+            <div className="list">
+              {approved.map((c) => (
+                <div className="card" key={c.id}>
+                  <div className="row">
+                    <div className="who">
+                      <Avatar id={c.id} name={c.title} />
+                      <div className="grow">
+                        <div className="title">{c.title}</div>
+                        {c.username && <div className="hint">@{c.username}</div>}
+                      </div>
+                    </div>
+                    {c.username && (
+                      <button className="ghost" onClick={() => openChannel(c.username as string)}>Open</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="hint" style={{ marginTop: 14 }}>
+            Subscribe to a channel to redeem its daily promo code.
+          </p>
         </>
       )}
 
@@ -378,13 +470,13 @@ export default function Home() {
               <p className="hint">Loading preview…</p>
             )}
             <p className="hint">
-              {template?.hasCustom ? "Custom JPG in use." : "Default image in use."} Every post adds that day’s
-              promo code in a bar along the bottom of this image. JPG, at least 400×300, up to 4 MB.
+              {template?.hasCustom ? "Custom image in use." : "Default image in use."} Every post adds that day’s
+              promo code in a strip below this image, so your artwork stays untouched. JPG or PNG, at least 400×300, up to 4 MB.
             </p>
             <input
               type="file"
-              accept="image/jpeg"
-              aria-label="Upload a JPG for the daily post image"
+              accept="image/jpeg,image/png"
+              aria-label="Upload a JPG or PNG for the daily post image"
               disabled={busy}
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -401,6 +493,29 @@ export default function Home() {
         </>
       )}
     </main>
+  );
+}
+
+function Avatar({ id, name }: { id: number; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="avatar fallback" aria-hidden="true">
+        {name.trim().charAt(0).toUpperCase() || "?"}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="avatar"
+      src={`/api/channel-photo/${id}`}
+      alt=""
+      width={48}
+      height={48}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
   );
 }
 

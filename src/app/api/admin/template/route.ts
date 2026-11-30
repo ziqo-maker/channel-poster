@@ -25,21 +25,23 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** Upload a custom JPG (multipart field "image"). */
+/** Upload a custom JPG or PNG (multipart field "image"). It is stored as a JPEG. */
 export async function POST(req: NextRequest) {
   const admin = await requireAdmin(req);
   if (!admin) return forbidden();
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("image");
-  if (!(file instanceof File)) return NextResponse.json({ error: "Choose a JPG image." }, { status: 400 });
+  if (!(file instanceof File)) return NextResponse.json({ error: "Choose a JPG or PNG image." }, { status: 400 });
   if (file.size > MAX_BYTES) {
     return NextResponse.json({ error: "The image is larger than 4 MB." }, { status: 413 });
   }
 
   const input = Buffer.from(await file.arrayBuffer());
-  if (!(input[0] === 0xff && input[1] === 0xd8 && input[2] === 0xff)) {
-    return NextResponse.json({ error: "Upload a JPG image." }, { status: 400 });
+  const isJpg = input[0] === 0xff && input[1] === 0xd8 && input[2] === 0xff;
+  const isPng = input[0] === 0x89 && input[1] === 0x50 && input[2] === 0x4e && input[3] === 0x47;
+  if (!isJpg && !isPng) {
+    return NextResponse.json({ error: "Upload a JPG or PNG image." }, { status: 400 });
   }
 
   let out: Buffer;
@@ -59,11 +61,12 @@ export async function POST(req: NextRequest) {
     // Keep the original aspect ratio; cap the size so the database stays small.
     out = await sharp(input)
       .rotate()
+      .flatten({ background: "#ffffff" })
       .resize(1280, 1280, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 88 })
       .toBuffer();
   } catch {
-    return NextResponse.json({ error: "That file isn’t a valid JPG image." }, { status: 400 });
+    return NextResponse.json({ error: "That file isn’t a valid JPG or PNG image." }, { status: 400 });
   }
 
   await prisma.promoTemplate.upsert({
