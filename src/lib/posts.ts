@@ -30,10 +30,21 @@ export function buildCaption(code: string, expiresAt: Date, now = new Date()): s
 }
 
 export function buildTestCaption(code: string): string {
+  
+    const dayOfYear = Math.floor(
+    (Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+      Date.UTC(now.getUTCFullYear(), 0, 0)) /
+      86_400_000
+  );
+  const base = DEFAULT_MESSAGES[dayOfYear % DEFAULT_MESSAGES.length];
+  const lastDay = new Date(expiresAt.getTime() - 1).toISOString().slice(0, 10);
+  
   return (
-    `🧪 Test post from the mini-app. This is what your daily post looks like.\n\n` +
+    `${base}\n\n` +
     `🎁 Promo code: <code>${code}</code>\n` +
-    `This is a sample code and can’t be redeemed.`
+    `Open the mini-app and redeem it. The first ${MAX_REWARDED_REDEMPTIONS_PER_CODE} users to do so earn ${USER_REWARD_LABEL} USDT each, ` +
+    `and this channel’s owner earns ${OWNER_REWARD_LABEL} USDT for each of them.\n` +
+    `Valid until ${lastDay} (UTC).`
   );
 }
 
