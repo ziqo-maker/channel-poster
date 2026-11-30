@@ -41,11 +41,11 @@ export function buildTestCaption(code: string): string {
   const lastDay = new Date(expiresAt.getTime() - 1).toISOString().slice(0, 10);
   
   return (
-    `${base}\n\n` +
+    `🌅 ${base} 👇 \n\n` +
     `🎁 Promo code: <code>${code}</code>\n\n` +
-    `The first 75 users to complete this will earn 0.00125 USDT each.\n` +
-    `Redeem your code and claim your FREE USDT before all rewards are claimed!\n\n` +
-    `Valid until ${lastDay} (UTC).`
+    `🏆 The first 75 users to complete this will earn 0.00125 USDT each.\n` +
+    `🎉 Redeem your code and claim your FREE USDT before all rewards are claimed!\n\n` +
+    `⏰ Valid until ${lastDay} (UTC).`
   );
 }
 
