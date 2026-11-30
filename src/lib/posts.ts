@@ -29,7 +29,7 @@ export function buildCaption(code: string, expiresAt: Date, now = new Date()): s
   );
 }
 
-export function buildTestCaption(code: string): string {
+export function buildTestCaption(code: string, expiresAt: Date, now = new Date()): string {
   
     const dayOfYear = Math.floor(
     (Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
