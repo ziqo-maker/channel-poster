@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAdmin, requireUser } from "@/lib/auth";
-import { REWARD_LABEL } from "@/lib/config";
+import { USER_REWARD_LABEL, OWNER_REWARD_LABEL, MAX_REWARDED_REDEMPTIONS_PER_CODE } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     user: { firstName: user.firstName, balance: user.balance.toFixed(5), isAdmin: isAdmin(user.telegramId) },
-    reward: REWARD_LABEL,
+    userReward: USER_REWARD_LABEL,
+    ownerReward: OWNER_REWARD_LABEL,
+    maxPerCode: MAX_REWARDED_REDEMPTIONS_PER_CODE,
     botUsername: process.env.BOT_USERNAME ?? null,
     ledger: ledger.map((l) => ({
       id: l.id,

@@ -59,10 +59,11 @@ model PromoCode {
   code        String       @unique @db.VarChar(16)
   forDate     DateTime     @db.Date
   expiresAt   DateTime
-  messageId   Int?
-  createdAt   DateTime     @default(now())
-  channel     Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  redemptions Redemption[]
+  messageId     Int?
+  redeemedCount Int          @default(0)
+  createdAt     DateTime     @default(now())
+  channel       Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  redemptions   Redemption[]
 
   @@unique([channelId, forDate])
 }
@@ -71,7 +72,8 @@ model Redemption {
   id          Int           @id @default(autoincrement())
   promoCodeId Int
   userId      Int
-  amount      Decimal       @db.Decimal(18, 8) // paid to the user AND to the channel owner
+  userAmount  Decimal       @db.Decimal(18, 8) // paid to the user who redeemed
+  ownerAmount Decimal       @db.Decimal(18, 8) // paid to the channel owner
   createdAt   DateTime      @default(now())
   promoCode   PromoCode     @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)

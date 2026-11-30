@@ -3,7 +3,16 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { tg, TgError } from "@/lib/telegram";
-import { REWARD_LABEL, REWARD_USDT, MAX_REDEMPTIONS_PER_USER_PER_DAY, startOfUtcDay } from "@/lib/config";
+import {
+  USER_REWARD_LABEL,
+  USER_REWARD_USDT,
+  OWNER_REWARD_USDT,
+  MAX_REDEMPTIONS_PER_USER_PER_DAY,
+  MAX_REWARDED_REDEMPTIONS_PER_CODE,
+  startOfUtcDay,
+} from "@/lib/config";
+
+class CodeFull extends Error {}
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +29,9 @@ export async function POST(req: NextRequest) {
   const promo = await prisma.promoCode.findUnique({ where: { code }, include: { channel: true } });
   if (!promo) return fail("Code not found.", 404);
   if (promo.expiresAt.getTime() <= Date.now()) return fail("This code has expired.", 410);
+  if (promo.redeemedCount >= MAX_REWARDED_REDEMPTIONS_PER_CODE) {
+    return fail(`This code has reached its limit of ${MAX_REWARDED_REDEMPTIONS_PER_CODE} users.`, 410);
+  }
   if (promo.channel.status !== "ACTIVE") return fail("This code is no longer active.", 400);
   if (promo.channel.userId === user.id) return fail("You can’t redeem a code from your own channel.", 403);
 
@@ -51,24 +63,39 @@ export async function POST(req: NextRequest) {
 
   try {
     await prisma.$transaction(async (tx) => {
+      // Atomically take one of the reward slots; concurrent requests can't exceed the cap.
+      const slot = await tx.promoCode.updateMany({
+        where: { id: promo.id, redeemedCount: { lt: MAX_REWARDED_REDEMPTIONS_PER_CODE } },
+        data: { redeemedCount: { increment: 1 } },
+      });
+      if (!slot.count) throw new CodeFull();
+
       const redemption = await tx.redemption.create({
-        data: { promoCodeId: promo.id, userId: user.id, amount: REWARD_USDT },
+        data: {
+          promoCodeId: promo.id,
+          userId: user.id,
+          userAmount: USER_REWARD_USDT,
+          ownerAmount: OWNER_REWARD_USDT,
+        },
       });
       await tx.ledgerEntry.createMany({
         data: [
-          { userId: user.id, type: "REDEEM_USER", amount: REWARD_USDT, redemptionId: redemption.id },
-          { userId: promo.channel.userId, type: "REDEEM_OWNER", amount: REWARD_USDT, redemptionId: redemption.id },
+          { userId: user.id, type: "REDEEM_USER", amount: USER_REWARD_USDT, redemptionId: redemption.id },
+          { userId: promo.channel.userId, type: "REDEEM_OWNER", amount: OWNER_REWARD_USDT, redemptionId: redemption.id },
         ],
       });
-      await tx.user.update({ where: { id: user.id }, data: { balance: { increment: REWARD_USDT } } });
-      await tx.user.update({ where: { id: promo.channel.userId }, data: { balance: { increment: REWARD_USDT } } });
+      await tx.user.update({ where: { id: user.id }, data: { balance: { increment: USER_REWARD_USDT } } });
+      await tx.user.update({ where: { id: promo.channel.userId }, data: { balance: { increment: OWNER_REWARD_USDT } } });
     });
   } catch (e) {
+    if (e instanceof CodeFull) {
+      return fail(`This code has reached its limit of ${MAX_REWARDED_REDEMPTIONS_PER_CODE} users.`, 410);
+    }
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return fail("You already redeemed this code.", 409);
     }
     throw e;
   }
 
-  return NextResponse.json({ ok: true, reward: REWARD_LABEL });
+  return NextResponse.json({ ok: true, reward: USER_REWARD_LABEL });
 }

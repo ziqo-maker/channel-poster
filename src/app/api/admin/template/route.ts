@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** Upload a custom JPG background (multipart field "image"). */
+/** Upload a custom JPG (multipart field "image"). */
 export async function POST(req: NextRequest) {
   const admin = await requireAdmin(req);
   if (!admin) return forbidden();
@@ -45,11 +45,23 @@ export async function POST(req: NextRequest) {
   let out: Buffer;
   try {
     const meta = await sharp(input).metadata();
-    if ((meta.width ?? 0) < 640 || (meta.height ?? 0) < 360) {
-      return NextResponse.json({ error: "The image must be at least 640×360 pixels." }, { status: 400 });
+    const w = meta.width ?? 0;
+    const h = meta.height ?? 0;
+    if (w < 400 || h < 300) {
+      return NextResponse.json({ error: "The image must be at least 400×300 pixels." }, { status: 400 });
     }
-    // Normalise to 1280×720 so the database stays small and every post looks the same size.
-    out = await sharp(input).rotate().resize(1280, 720, { fit: "cover" }).jpeg({ quality: 85 }).toBuffer();
+    if (w / h < 0.5 || w / h > 2) {
+      return NextResponse.json(
+        { error: "Use an image that isn’t extremely wide or tall (between 1:2 and 2:1)." },
+        { status: 400 }
+      );
+    }
+    // Keep the original aspect ratio; cap the size so the database stays small.
+    out = await sharp(input)
+      .rotate()
+      .resize(1280, 1280, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 88 })
+      .toBuffer();
   } catch {
     return NextResponse.json({ error: "That file isn’t a valid JPG image." }, { status: 400 });
   }

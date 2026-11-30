@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { tgSendPhoto, TgError } from "@/lib/telegram";
 import { renderPromoImage } from "@/lib/promo-image";
-import { buildTestCaption } from "@/lib/posts";
+import { buildTestCaption, redeemMarkup } from "@/lib/posts";
 import { TEST_CODE, TEST_POST_COOLDOWN_MS } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   try {
     const photo = await renderPromoImage(TEST_CODE, { test: true });
-    await tgSendPhoto({ chatId: channel.chatId, photo, caption: buildTestCaption(TEST_CODE) });
+    await tgSendPhoto({ chatId: channel.chatId, photo, caption: buildTestCaption(TEST_CODE), replyMarkup: redeemMarkup() });
   } catch (e) {
     if (e instanceof TgError) {
       if (e.code === 403) {

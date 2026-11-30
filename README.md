@@ -8,10 +8,10 @@ Next.js + TypeScript mini-app with Prisma + MySQL.
 2. **Submit the channel** (`@username`). The server checks that the bot is an admin with "Post messages" and that the submitter is an admin of the channel. Status: `PENDING`.
 3. **Review.** Admins (Telegram IDs in `ADMIN_TELEGRAM_IDS`) approve or reject in the **Review** tab. On approval the server re-checks the bot's access, status becomes `ACTIVE`, and the owner gets a DM.
 4. **Test post.** For approved channels (`ACTIVE` or `PAUSED`) the owner can tap **Send test post**. It posts the same image and caption with a sample code (`SAMPLE`) that can't be redeemed. One test per channel per 60 seconds.
-5. **Daily post.** The cron job posts a default message + a **JPG image** with that day's unique code on it, and a **Redeem code** button that opens the mini-app with the code prefilled.
+5. **Daily post.** The cron job posts a default message + a **JPG image** with that day's unique code on it, and an **Open mini-app** button that opens the mini-app with the code prefilled.
 
-   **Custom image:** in the **Admin** tab an admin uploads a JPG (at least 640×360, up to 4 MB). It is resized to 1280×720, stored in MySQL (`PromoTemplate`) and used as the background of every post and test post; the promo code is drawn on top of a dark plate so it stays readable. *Use default image* removes it.
-6. **Redeem.** The user **and** the channel owner each get **0.00050 USDT**, written in one DB transaction to `Redemption`, `LedgerEntry` and `User.balance`.
+   **Custom image:** in the **Admin** tab an admin uploads a JPG (at least 400×300, up to 4 MB, aspect ratio between 1:2 and 2:1). It keeps its proportions (capped at 1280 px), is stored in MySQL (`PromoTemplate`) and used for every post and test post; the promo code is drawn on a dark bar along the bottom so it stays readable. Until something is uploaded, the built-in default image (`src/lib/default-image.ts`) is used; *Use default image* goes back to it.
+6. **Redeem.** For the **first 75 users** to redeem each code, the user gets **0.00125 USDT** and the channel owner gets **0.00075 USDT** (so a channel owner earns up to 75 × 0.00075 = 0.05625 USDT per day). The 75-slot cap is taken atomically inside the same DB transaction that writes `Redemption`, `LedgerEntry` and `User.balance`, so concurrent requests can't exceed it. After 75, the code is closed.
 
 Statuses: `PENDING` → `ACTIVE` ⇄ `PAUSED`; `REJECTED` (can resubmit); `BOT_REMOVED` (bot lost admin access; owner re-adds it and taps Verify).
 
@@ -42,6 +42,7 @@ One code per channel per UTC day (`PromoCode`, unique on channel + date; the cod
 - you can't redeem a code from your own channel
 - the redeemer must be subscribed to the channel (`getChatMember`)
 - max 10 redemptions per user per UTC day (`src/lib/config.ts`)
+- only the first 75 redemptions of each code are rewarded (`MAX_REWARDED_REDEMPTIONS_PER_CODE`); later attempts are told the code reached its limit
 - expired codes and codes from non-active channels are rejected
 
 ## Not included
@@ -62,9 +63,9 @@ Withdrawals/payouts. Balances live in `User.balance` with a full `LedgerEntry` h
 | Redeem code + rewards | `src/app/api/promo/redeem/route.ts` |
 | Balance + history | `src/app/api/me/route.ts` |
 | Daily poster | `src/app/api/cron/daily/route.ts` |
-| Promo image (JPG: custom background + code) | `src/lib/promo-image.tsx` |
+| Promo image (JPG: uploaded picture + code bar) | `src/lib/promo-image.tsx` |
 | Upload / preview / reset the custom image | `src/app/api/admin/template/route.ts` |
 | Caption, button | `src/lib/posts.ts` |
 | Code generation | `src/lib/promo.ts` |
-| Reward amount, limits | `src/lib/config.ts` |
+| Reward amounts (user / owner), 75-user cap, limits | `src/lib/config.ts` |
 | DB models | `prisma/schema.prisma` |

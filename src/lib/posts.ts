@@ -1,4 +1,4 @@
-import { REWARD_LABEL } from "./config";
+import { USER_REWARD_LABEL, OWNER_REWARD_LABEL, MAX_REWARDED_REDEMPTIONS_PER_CODE } from "./config";
 
 // Plain text only: captions are sent with parse_mode=HTML, so avoid < > and &.
 const DEFAULT_MESSAGES = [
@@ -23,18 +23,10 @@ export function buildCaption(code: string, expiresAt: Date, now = new Date()): s
   return (
     `${base}\n\n` +
     `🎁 Promo code: <code>${code}</code>\n` +
-    `Redeem it in the mini-app. You and this channel’s owner each earn ${REWARD_LABEL} USDT.\n` +
+    `Open the mini-app and redeem it. The first ${MAX_REWARDED_REDEMPTIONS_PER_CODE} users to do so earn ${USER_REWARD_LABEL} USDT each, ` +
+    `and this channel’s owner earns ${OWNER_REWARD_LABEL} USDT for each of them.\n` +
     `Valid until ${lastDay} (UTC).`
   );
-}
-
-/** Inline button that opens the mini-app with the code prefilled. */
-export function redeemMarkup(code: string) {
-  const bot = process.env.BOT_USERNAME;
-  if (!bot) return undefined;
-  const app = process.env.MINI_APP_SHORT_NAME;
-  const url = app ? `https://t.me/${bot}/${app}?startapp=${code}` : `https://t.me/${bot}`;
-  return { inline_keyboard: [[{ text: "Redeem code", url }]] };
 }
 
 export function buildTestCaption(code: string): string {
@@ -43,4 +35,13 @@ export function buildTestCaption(code: string): string {
     `🎁 Promo code: <code>${code}</code>\n` +
     `This is a sample code and can’t be redeemed.`
   );
+}
+
+/** Inline "Open mini-app" button. With a code, the mini-app opens with it prefilled. */
+export function redeemMarkup(code?: string) {
+  const bot = process.env.BOT_USERNAME;
+  if (!bot) return undefined;
+  const app = process.env.MINI_APP_SHORT_NAME;
+  const url = app ? `https://t.me/${bot}/${app}${code ? `?startapp=${code}` : ""}` : `https://t.me/${bot}`;
+  return { inline_keyboard: [[{ text: "Open mini-app", url }]] };
 }

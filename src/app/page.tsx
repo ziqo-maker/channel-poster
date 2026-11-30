@@ -15,7 +15,9 @@ type Channel = {
 type Pending = Channel & { user: { firstName: string | null; username: string | null } };
 type Me = {
   user: { firstName: string | null; balance: string; isAdmin: boolean };
-  reward: string;
+  userReward: string;
+  ownerReward: string;
+  maxPerCode: number;
   botUsername: string | null;
   ledger: { id: number; type: "REDEEM_USER" | "REDEEM_OWNER"; amount: string; createdAt: string }[];
 };
@@ -159,7 +161,7 @@ export default function Home() {
     run(async () => {
       const r = await api("/api/promo/redeem", { method: "POST", body: JSON.stringify({ code }) });
       setCode("");
-      return `Code redeemed. You earned ${r.reward} USDT, and so did the channel owner.`;
+      return `Code redeemed. You earned ${r.reward} USDT.`;
     });
 
   const review = (id: number, action: "approve" | "reject", reason: string) =>
@@ -326,9 +328,13 @@ export default function Home() {
               maxLength={16}
             />
             <button onClick={redeem} disabled={busy || !code.trim()}>
-              {busy ? "Redeeming…" : `Redeem and earn ${me?.reward ?? "0.00050"} USDT`}
+              {busy ? "Redeeming…" : `Redeem and earn ${me?.userReward ?? "0.00125"} USDT`}
             </button>
-            <p className="hint">You must be subscribed to the channel that posted the code. The channel owner earns the same amount.</p>
+            <p className="hint">
+              You must be subscribed to the channel that posted the code. The first {me?.maxPerCode ?? 75} users to redeem each
+              code earn {me?.userReward ?? "0.00125"} USDT each, and the channel owner earns {me?.ownerReward ?? "0.00075"} USDT for
+              each of them.
+            </p>
           </div>
 
           <h2>Recent earnings</h2>
@@ -372,8 +378,8 @@ export default function Home() {
               <p className="hint">Loading preview…</p>
             )}
             <p className="hint">
-              {template?.hasCustom ? "Custom JPG in use." : "Default background in use."} Every post adds that day’s
-              promo code on top of this image. JPG, at least 640×360, up to 4 MB.
+              {template?.hasCustom ? "Custom JPG in use." : "Default image in use."} Every post adds that day’s
+              promo code in a bar along the bottom of this image. JPG, at least 400×300, up to 4 MB.
             </p>
             <input
               type="file"
