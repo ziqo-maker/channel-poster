@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     user: { firstName: user.firstName, balance: user.balance.toFixed(5), isAdmin: isAdmin(user.telegramId) },
     reward: REWARD_LABEL,
+    botUsername: process.env.BOT_USERNAME ?? null,
     ledger: ledger.map((l) => ({
       id: l.id,
       type: l.type,

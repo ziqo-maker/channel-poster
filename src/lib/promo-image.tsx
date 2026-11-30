@@ -1,8 +1,9 @@
 import { ImageResponse } from "next/og";
 import { REWARD_LABEL } from "./config";
 
-/** Renders the daily promo image as PNG bytes. */
-export async function renderPromoImage(code: string): Promise<ArrayBuffer> {
+/** Renders the promo image as PNG bytes. `test` marks it as a non-redeemable sample. */
+export async function renderPromoImage(code: string, opts: { test?: boolean } = {}): Promise<ArrayBuffer> {
+  const test = !!opts.test;
   const image = new ImageResponse(
     (
       <div
@@ -17,7 +18,9 @@ export async function renderPromoImage(code: string): Promise<ArrayBuffer> {
           color: "#f3efe4",
         }}
       >
-        <div style={{ display: "flex", fontSize: 44, opacity: 0.85 }}>Today’s promo code</div>
+        <div style={{ display: "flex", fontSize: 44, opacity: 0.85 }}>
+          {test ? "Test post: sample code" : "Today’s promo code"}
+        </div>
         <div
           style={{
             display: "flex",
@@ -33,7 +36,7 @@ export async function renderPromoImage(code: string): Promise<ArrayBuffer> {
           {code}
         </div>
         <div style={{ display: "flex", marginTop: 40, fontSize: 38 }}>
-          {`Redeem it and earn ${REWARD_LABEL} USDT`}
+          {test ? "This code can’t be redeemed" : `Redeem it and earn ${REWARD_LABEL} USDT`}
         </div>
       </div>
     ),

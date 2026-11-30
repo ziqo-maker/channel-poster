@@ -3,10 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { tg, TgError } from "@/lib/telegram";
 import { MAX_CHANNELS_PER_USER } from "@/lib/config";
+import { AccessError, assertBotCanPost, assertUserIsAdmin } from "@/lib/channel-access";
 
 export const dynamic = "force-dynamic";
 
-/** Public channels only: the channel must be findable by @username before the bot is added. */
 function normalizeHandle(input: string): string | null {
   const v = (input ?? "")
     .trim()
@@ -27,7 +27,11 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ channels });
 }
 
-/** Submit a channel for review. */
+/**
+ * Submit a channel for review.
+ * The owner must have already added the bot as an admin (with permission to post),
+ * so the check happens here, before the channel reaches the reviewers.
+ */
 export async function POST(req: NextRequest) {
   const user = await requireUser(req);
   if (!user) return NextResponse.json({ error: "Open this app from Telegram." }, { status: 401 });
@@ -49,6 +53,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Only channels are supported." }, { status: 400 });
     }
 
+    await assertBotCanPost(chat.id);
+    await assertUserIsAdmin(chat.id, user.telegramId);
+
     const existing = await prisma.channel.findUnique({ where: { chatId: String(chat.id) } });
     if (existing) {
       if (existing.userId !== user.id) {
@@ -57,7 +64,6 @@ export async function POST(req: NextRequest) {
       if (existing.status !== "REJECTED") {
         return NextResponse.json({ error: "You already submitted this channel." }, { status: 409 });
       }
-      // Resubmit after a rejection
       const channel = await prisma.channel.update({
         where: { id: existing.id },
         data: { status: "PENDING", rejectReason: null, reviewedAt: null, reviewedBy: null },
@@ -83,6 +89,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ channel }, { status: 201 });
   } catch (e) {
+    if (e instanceof AccessError) return NextResponse.json({ error: e.message }, { status: e.status });
     if (e instanceof TgError) {
       return NextResponse.json({ error: "Channel not found. Check the username and try again." }, { status: 400 });
     }

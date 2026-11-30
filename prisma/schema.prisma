@@ -8,11 +8,11 @@ datasource db {
 }
 
 enum ChannelStatus {
-  PENDING   // submitted, waiting for admin review
-  APPROVED  // approved, waiting for the owner to add the bot as admin and verify
-  ACTIVE    // verified, receives a daily promo post
-  PAUSED    // owner paused posting
+  PENDING      // bot already added as admin; waiting for admin review
+  ACTIVE       // approved, receives a daily promo post
+  PAUSED       // approved, owner paused posting
   REJECTED
+  BOT_REMOVED  // approved, but the bot lost admin access; owner must add it again and verify
 }
 
 enum LedgerType {
@@ -42,6 +42,7 @@ model Channel {
   reviewedBy   String?       @db.VarChar(32)
   reviewedAt   DateTime?
   lastPostedAt DateTime?
+  lastTestAt   DateTime?
   createdAt    DateTime      @default(now())
   userId       Int
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type Status = "PENDING" | "APPROVED" | "ACTIVE" | "PAUSED" | "REJECTED";
+type Status = "PENDING" | "ACTIVE" | "PAUSED" | "REJECTED" | "BOT_REMOVED";
 type Channel = {
   id: number;
   chatId: string;
@@ -16,6 +16,7 @@ type Pending = Channel & { user: { firstName: string | null; username: string | 
 type Me = {
   user: { firstName: string | null; balance: string; isAdmin: boolean };
   reward: string;
+  botUsername: string | null;
   ledger: { id: number; type: "REDEEM_USER" | "REDEEM_OWNER"; amount: string; createdAt: string }[];
 };
 type Tab = "channels" | "redeem" | "review";
@@ -99,6 +100,18 @@ export default function Home() {
     }
   }
 
+  /** Opens Telegram's "add bot as admin" screen for a channel the user picks. */
+  function addBotToChannel() {
+    if (!me?.botUsername) {
+      setError("The bot username isn’t configured on the server (BOT_USERNAME).");
+      return;
+    }
+    const url = `https://t.me/${me.botUsername}?startchannel&admin=post_messages`;
+    const wa = window.Telegram?.WebApp;
+    if (wa?.openTelegramLink) wa.openTelegramLink(url);
+    else window.open(url, "_blank");
+  }
+
   const submitChannel = (channel: string) =>
     run(async () => {
       await api("/api/channels", { method: "POST", body: JSON.stringify({ channel }) });
@@ -111,10 +124,16 @@ export default function Home() {
       await api(`/api/channels/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
     });
 
+  const testPost = (id: number) =>
+    run(async () => {
+      await api(`/api/channels/${id}/test`, { method: "POST" });
+      return "Test post sent. Check your channel.";
+    });
+
   const verify = (id: number) =>
     run(async () => {
       await api(`/api/channels/${id}/verify`, { method: "POST" });
-      return "Verified. The bot will post the first promo code in the next daily run.";
+      return "Verified. Daily posts will continue.";
     });
 
   const remove = (id: number) =>
@@ -186,7 +205,14 @@ export default function Home() {
 
       {tab === "channels" && (
         <>
-          <div className="form">
+          <div className="step">
+            <h3>1. Add the bot to your channel</h3>
+            <p className="hint">Telegram will ask you to pick a channel and confirm the bot’s admin rights.</p>
+            <button onClick={addBotToChannel}>Add bot to channel</button>
+          </div>
+
+          <div className="step">
+            <h3>2. Submit the channel for review</h3>
             <input
               value={handle}
               onChange={(e) => setHandle(e.target.value)}
@@ -195,13 +221,13 @@ export default function Home() {
               autoCapitalize="none"
             />
             <button onClick={() => submitChannel(handle)} disabled={busy || !handle.trim()}>
-              {busy ? "Submitting…" : "Submit for review"}
+              {busy ? "Checking channel…" : "Submit for review"}
             </button>
           </div>
 
           <h2>Your channels</h2>
           {channels.length === 0 ? (
-            <div className="empty">No channels yet. Submit a public channel above and we’ll review it.</div>
+            <div className="empty">No channels yet. Add the bot to your channel, then submit it above.</div>
           ) : (
             <div className="list">
               {channels.map((c) => (
@@ -214,23 +240,31 @@ export default function Home() {
                     <StatusLabel status={c.status} />
                   </div>
 
-                  {c.status === "PENDING" && <p className="hint">We’ll message you here once it’s reviewed.</p>}
-                  {c.status === "APPROVED" && (
-                    <p className="note">
-                      Approved. Add this bot to your channel as an admin with permission to post messages, then tap Verify.
-                    </p>
-                  )}
+                  {c.status === "PENDING" && <p className="hint">The bot is an admin. We’ll message you here once it’s reviewed.</p>}
                   {c.status === "REJECTED" && (
                     <p className="note">{c.rejectReason ? `Rejected: ${c.rejectReason}` : "Rejected."}</p>
+                  )}
+                  {c.status === "BOT_REMOVED" && (
+                    <p className="note">
+                      The bot lost admin access, so daily posts stopped. Add it again, then tap Verify.
+                    </p>
                   )}
                   {c.status === "ACTIVE" && c.lastPostedAt && (
                     <p className="hint">Last post {new Date(c.lastPostedAt).toLocaleDateString()}</p>
                   )}
 
-                  <div className="actions">
-                    {c.status === "APPROVED" && <button onClick={() => verify(c.id)} disabled={busy}>Verify bot access</button>}
+                  <div className="actions wrap">
+                    {(c.status === "ACTIVE" || c.status === "PAUSED") && (
+                      <button className="ghost" onClick={() => testPost(c.id)} disabled={busy}>Send test post</button>
+                    )}
                     {c.status === "ACTIVE" && <button className="ghost" onClick={() => channelAction(c.id, "pause")}>Pause</button>}
                     {c.status === "PAUSED" && <button className="ghost" onClick={() => channelAction(c.id, "resume")}>Resume</button>}
+                    {c.status === "BOT_REMOVED" && (
+                      <>
+                        <button className="ghost" onClick={addBotToChannel}>Add bot</button>
+                        <button onClick={() => verify(c.id)} disabled={busy}>Verify</button>
+                      </>
+                    )}
                     {c.status === "REJECTED" && c.username && (
                       <button className="ghost" onClick={() => submitChannel(`@${c.username}`)}>Resubmit</button>
                     )}
@@ -301,12 +335,13 @@ export default function Home() {
 function StatusLabel({ status }: { status: Status }) {
   const text: Record<Status, string> = {
     PENDING: "In review",
-    APPROVED: "Approved",
     ACTIVE: "Posting daily",
     PAUSED: "Paused",
     REJECTED: "Rejected",
+    BOT_REMOVED: "Bot removed",
   };
-  return <span className={status === "ACTIVE" || status === "APPROVED" ? "status" : "status off"}>{text[status]}</span>;
+  const cls = status === "ACTIVE" ? "status" : status === "BOT_REMOVED" || status === "REJECTED" ? "status bad" : "status off";
+  return <span className={cls}>{text[status]}</span>;
 }
 
 function ReviewCard({

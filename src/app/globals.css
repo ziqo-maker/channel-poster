@@ -83,3 +83,8 @@ button.danger { background: transparent; color: var(--danger); padding: 6px 8px;
 .plus { color: var(--ok); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .code-input { text-transform: uppercase; letter-spacing: 3px; }
 a { color: var(--link); }
+
+.step { display: grid; gap: 8px; margin-top: 18px; }
+.step h3 { margin: 0; font-size: 16px; }
+.actions.wrap { flex-wrap: wrap; }
+.status.bad { color: var(--danger); }

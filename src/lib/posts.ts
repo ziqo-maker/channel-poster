@@ -36,3 +36,11 @@ export function redeemMarkup(code: string) {
   const url = app ? `https://t.me/${bot}/${app}?startapp=${code}` : `https://t.me/${bot}`;
   return { inline_keyboard: [[{ text: "Redeem code", url }]] };
 }
+
+export function buildTestCaption(code: string): string {
+  return (
+    `🧪 Test post from the mini-app. This is what your daily post looks like.\n\n` +
+    `🎁 Promo code: <code>${code}</code>\n` +
+    `This is a sample code and can’t be redeemed.`
+  );
+}

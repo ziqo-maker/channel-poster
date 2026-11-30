@@ -9,3 +9,7 @@ export const MAX_REDEMPTIONS_PER_USER_PER_DAY = 10;
 
 export const startOfUtcDay = (d = new Date()) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+export const TEST_POST_COOLDOWN_MS = 60_000;
+/** Shown on test posts. Never stored, so it can't be redeemed. */
+export const TEST_CODE = "SAMPLE";

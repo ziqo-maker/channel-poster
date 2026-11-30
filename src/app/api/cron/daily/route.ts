@@ -51,9 +51,9 @@ export async function GET(req: NextRequest) {
       const err = e instanceof TgError ? e : new TgError(500, e instanceof Error ? e.message : "Unknown error");
       await prisma.postLog.create({ data: { channelId: channel.id, success: false, error: err.message } });
 
-      // Bot was removed or lost permission: send the channel back to "approved" so the owner can re-verify.
+      // Bot was removed or lost permission: the owner must add it again and verify.
       if (err.code === 403) {
-        await prisma.channel.update({ where: { id: channel.id }, data: { status: "APPROVED" } });
+        await prisma.channel.update({ where: { id: channel.id }, data: { status: "BOT_REMOVED" } });
         await notify(
           channel.user.telegramId,
           `The bot can no longer post in “${channel.title}”. Add it back as an admin with permission to post, then open the mini-app and tap Verify.`

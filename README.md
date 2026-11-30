@@ -2,18 +2,22 @@
 
 Next.js + TypeScript mini-app with Prisma + MySQL.
 
-**Flow**
-1. A user submits a public channel (`@username`) → status `PENDING`.
-2. An admin (Telegram ID in `ADMIN_TELEGRAM_IDS`) approves or rejects it in the **Review** tab. The owner gets a DM.
-3. On approval (`APPROVED`) the owner adds the bot as a channel admin with "Post messages", then taps **Verify bot access**. The server checks the bot's rights and that the owner administers the channel → `ACTIVE`.
-4. Every day the cron job posts a default message + an image containing that day's unique promo code, with a **Redeem code** button that opens the mini-app with the code prefilled.
-5. A user redeems the code in the mini-app → the user **and** the channel owner each get **0.00050 USDT**, recorded in `LedgerEntry` and added to `User.balance` in one DB transaction.
+## Flow
+
+1. **Add the bot as admin, directly from the bot.** In the mini-app the owner taps *Add bot to channel*. This opens Telegram's own "add bot as administrator" screen (`https://t.me/<bot>?startchannel&admin=post_messages`) where they pick the channel and confirm.
+2. **Submit the channel** (`@username`). The server checks that the bot is an admin with "Post messages" and that the submitter is an admin of the channel. Status: `PENDING`.
+3. **Review.** Admins (Telegram IDs in `ADMIN_TELEGRAM_IDS`) approve or reject in the **Review** tab. On approval the server re-checks the bot's access, status becomes `ACTIVE`, and the owner gets a DM.
+4. **Test post.** For approved channels (`ACTIVE` or `PAUSED`) the owner can tap **Send test post**. It posts the same image and caption with a sample code (`SAMPLE`) that can't be redeemed. One test per channel per 60 seconds.
+5. **Daily post.** The cron job posts a default message + an image with that day's unique code and a **Redeem code** button that opens the mini-app with the code prefilled.
+6. **Redeem.** The user **and** the channel owner each get **0.00050 USDT**, written in one DB transaction to `Redemption`, `LedgerEntry` and `User.balance`.
+
+Statuses: `PENDING` → `ACTIVE` ⇄ `PAUSED`; `REJECTED` (can resubmit); `BOT_REMOVED` (bot lost admin access; owner re-adds it and taps Verify).
 
 ## Setup
 
 1. Create the bot with [@BotFather](https://t.me/BotFather) and a Mini App with `/newapp` (note its short name).
 2. `CREATE DATABASE channel_poster;`
-3. Copy `.env.example` to `.env` and fill it in.
+3. Copy `.env.example` to `.env` and fill it in (`BOT_USERNAME` without the @ is required for the "Add bot to channel" button).
 4. ```bash
    npm install
    npx prisma db push
@@ -28,19 +32,19 @@ Next.js + TypeScript mini-app with Prisma + MySQL.
 - **Vercel**: `vercel.json` schedules it at 09:00 UTC; set `CRON_SECRET` in env vars.
 - **Elsewhere**: `0 9 * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://your-domain/api/cron/daily`
 
-One code per channel per UTC day (`PromoCode`, unique on channel + date). Re-running the job never double-posts. Codes are valid through the end of the next UTC day. If the bot loses access (HTTP 403) the channel returns to `APPROVED` and the owner is told to verify again.
+One code per channel per UTC day (`PromoCode`, unique on channel + date; the code itself is unique app-wide). Re-running the job never double-posts. Codes are valid through the end of the next UTC day. If the bot loses access (HTTP 403) the channel becomes `BOT_REMOVED` and the owner is told.
 
 ## Redemption rules (src/app/api/promo/redeem/route.ts)
 
 - one redemption per user per code (DB unique constraint)
 - you can't redeem a code from your own channel
-- the redeemer must be subscribed to the channel (checked with `getChatMember`)
+- the redeemer must be subscribed to the channel (`getChatMember`)
 - max 10 redemptions per user per UTC day (`src/lib/config.ts`)
 - expired codes and codes from non-active channels are rejected
 
 ## Not included
 
-Withdrawals/payouts. Balances live in `User.balance` with a full `LedgerEntry` history; add a withdrawal request flow (with manual review) before paying anything out.
+Withdrawals/payouts. Balances live in `User.balance` with a full `LedgerEntry` history; add a withdrawal flow (with manual review) before paying anything out.
 
 ## Files
 
@@ -49,8 +53,10 @@ Withdrawals/payouts. Balances live in `User.balance` with a full `LedgerEntry` h
 | UI (channels, redeem, admin review) | `src/app/page.tsx` |
 | Submit / list channels | `src/app/api/channels/route.ts` |
 | Pause, resume, remove | `src/app/api/channels/[id]/route.ts` |
-| Verify bot access | `src/app/api/channels/[id]/verify/route.ts` |
+| Test post | `src/app/api/channels/[id]/test/route.ts` |
+| Re-verify after bot removed | `src/app/api/channels/[id]/verify/route.ts` |
 | Admin review | `src/app/api/admin/channels/**` |
+| Bot / admin checks | `src/lib/channel-access.ts` |
 | Redeem code + rewards | `src/app/api/promo/redeem/route.ts` |
 | Balance + history | `src/app/api/me/route.ts` |
 | Daily poster | `src/app/api/cron/daily/route.ts` |
