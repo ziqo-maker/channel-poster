@@ -44,7 +44,13 @@ export function verifyInitData(initData: string, maxAgeSec = 86400): TgUser | nu
   }
 }
 
-/** Calls a Telegram Bot API method. */
+async function parse<T>(res: Response): Promise<T> {
+  const json = await res.json();
+  if (!json.ok) throw new TgError(json.error_code ?? 500, json.description ?? "Telegram error");
+  return json.result as T;
+}
+
+/** Calls a Telegram Bot API method with a JSON body. */
 export async function tg<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   const res = await fetch(`https://api.telegram.org/bot${token()}/${method}`, {
     method: "POST",
@@ -52,7 +58,36 @@ export async function tg<T>(method: string, params: Record<string, unknown> = {}
     body: JSON.stringify(params),
     cache: "no-store",
   });
-  const json = await res.json();
-  if (!json.ok) throw new TgError(json.error_code ?? 500, json.description ?? "Telegram error");
-  return json.result as T;
+  return parse<T>(res);
+}
+
+/** Sends a PNG (uploaded directly, no public URL needed) with an HTML caption. */
+export async function tgSendPhoto(opts: {
+  chatId: string | number;
+  photo: ArrayBuffer;
+  caption: string;
+  replyMarkup?: unknown;
+}) {
+  const form = new FormData();
+  form.append("chat_id", String(opts.chatId));
+  form.append("caption", opts.caption);
+  form.append("parse_mode", "HTML");
+  form.append("photo", new Blob([opts.photo], { type: "image/png" }), "promo.png");
+  if (opts.replyMarkup) form.append("reply_markup", JSON.stringify(opts.replyMarkup));
+
+  const res = await fetch(`https://api.telegram.org/bot${token()}/sendPhoto`, {
+    method: "POST",
+    body: form,
+    cache: "no-store",
+  });
+  return parse<{ message_id: number }>(res);
+}
+
+/** Best-effort DM to a user. Never throws (the user may not have started the bot). */
+export async function notify(telegramId: string, text: string) {
+  try {
+    await tg("sendMessage", { chat_id: telegramId, text });
+  } catch {
+    /* ignore */
+  }
 }

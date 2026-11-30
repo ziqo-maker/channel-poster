@@ -68,3 +68,18 @@ button.danger { background: transparent; color: var(--danger); padding: 6px 8px;
 @media (prefers-reduced-motion: no-preference) {
   button { transition: opacity 0.15s; }
 }
+
+/* Tabs, balance, review */
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.balance { text-align: right; }
+.balance .amount { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tabs { display: flex; gap: 6px; margin: 18px 0 4px; background: var(--bg2); padding: 4px; border-radius: 12px; }
+.tabs button { flex: 1; background: transparent; color: var(--hint); padding: 8px 6px; }
+.tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
+.notice { color: var(--ok); font-size: 14px; margin-top: 10px; }
+.note { font-size: 14px; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.ledger { display: grid; gap: 8px; }
+.ledger .row { background: var(--bg2); border-radius: 12px; padding: 10px 12px; }
+.plus { color: var(--ok); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.code-input { text-transform: uppercase; letter-spacing: 3px; }
+a { color: var(--link); }

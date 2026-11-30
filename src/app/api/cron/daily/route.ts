@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { tg, TgError } from "@/lib/telegram";
-import { buildDailyPost } from "@/lib/posts";
+import { notify, tgSendPhoto, TgError } from "@/lib/telegram";
+import { getOrCreatePromo } from "@/lib/promo";
+import { renderPromoImage } from "@/lib/promo-image";
+import { buildCaption, redeemMarkup } from "@/lib/posts";
+import { startOfUtcDay } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,11 +18,12 @@ export async function GET(req: NextRequest) {
   }
 
   const now = new Date();
-  const startOfTodayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = startOfUtcDay(now);
 
-  // Only channels not yet posted to today, so re-running the job never double-posts.
+  // Only verified channels not yet posted to today, so re-running never double-posts.
   const channels = await prisma.channel.findMany({
-    where: { active: true, OR: [{ lastPostedAt: null }, { lastPostedAt: { lt: startOfTodayUtc } }] },
+    where: { status: "ACTIVE", OR: [{ lastPostedAt: null }, { lastPostedAt: { lt: today } }] },
+    include: { user: true },
   });
 
   let sent = 0;
@@ -27,11 +31,17 @@ export async function GET(req: NextRequest) {
 
   for (const channel of channels) {
     try {
-      const msg = await tg<{ message_id: number }>("sendMessage", {
-        chat_id: channel.chatId,
-        text: buildDailyPost(channel, now),
+      const promo = await getOrCreatePromo(channel.id, today);
+      const photo = await renderPromoImage(promo.code);
+      const msg = await tgSendPhoto({
+        chatId: channel.chatId,
+        photo,
+        caption: buildCaption(promo.code, promo.expiresAt, now),
+        replyMarkup: redeemMarkup(promo.code),
       });
+
       await prisma.$transaction([
+        prisma.promoCode.update({ where: { id: promo.id }, data: { messageId: msg.message_id } }),
         prisma.channel.update({ where: { id: channel.id }, data: { lastPostedAt: new Date() } }),
         prisma.postLog.create({ data: { channelId: channel.id, success: true, messageId: msg.message_id } }),
       ]);
@@ -40,9 +50,14 @@ export async function GET(req: NextRequest) {
       failed++;
       const err = e instanceof TgError ? e : new TgError(500, e instanceof Error ? e.message : "Unknown error");
       await prisma.postLog.create({ data: { channelId: channel.id, success: false, error: err.message } });
-      // Bot was removed or lost permission: stop trying until the owner reconnects.
+
+      // Bot was removed or lost permission: send the channel back to "approved" so the owner can re-verify.
       if (err.code === 403) {
-        await prisma.channel.update({ where: { id: channel.id }, data: { active: false } });
+        await prisma.channel.update({ where: { id: channel.id }, data: { status: "APPROVED" } });
+        await notify(
+          channel.user.telegramId,
+          `The bot can no longer post in “${channel.title}”. Add it back as an admin with permission to post, then open the mini-app and tap Verify.`
+        );
       }
       if (err.code === 429) await sleep(2000);
     }

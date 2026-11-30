@@ -2,15 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { tg, TgError } from "@/lib/telegram";
+import { MAX_CHANNELS_PER_USER } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
+/** Public channels only: the channel must be findable by @username before the bot is added. */
 function normalizeHandle(input: string): string | null {
-  let v = (input ?? "").trim();
-  v = v.replace(/^https?:\/\//i, "").replace(/^t\.me\//i, "").replace(/^@/, "");
-  if (/^-100\d+$/.test(v)) return v; // numeric id of a private channel
-  if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v)) return `@${v}`;
-  return null;
+  const v = (input ?? "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^t\.me\//i, "")
+    .replace(/^@/, "");
+  return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v) ? `@${v}` : null;
 }
 
 export async function GET(req: NextRequest) {
@@ -24,6 +27,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ channels });
 }
 
+/** Submit a channel for review. */
 export async function POST(req: NextRequest) {
   const user = await requireUser(req);
   if (!user) return NextResponse.json({ error: "Open this app from Telegram." }, { status: 401 });
@@ -32,12 +36,10 @@ export async function POST(req: NextRequest) {
   const handle = normalizeHandle(body.channel);
   if (!handle) {
     return NextResponse.json(
-      { error: "Enter a channel like @mychannel or https://t.me/mychannel." },
+      { error: "Enter a public channel like @mychannel or https://t.me/mychannel." },
       { status: 400 }
     );
   }
-  const message =
-    typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 4096) : null;
 
   try {
     const chat = await tg<{ id: number; type: string; title?: string; username?: string }>("getChat", {
@@ -47,47 +49,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Only channels are supported." }, { status: 400 });
     }
 
-    const me = await tg<{ id: number }>("getMe");
-    const bot = await tg<{ status: string; can_post_messages?: boolean }>("getChatMember", {
-      chat_id: chat.id,
-      user_id: me.id,
-    });
-    if (bot.status !== "administrator" || !bot.can_post_messages) {
+    const existing = await prisma.channel.findUnique({ where: { chatId: String(chat.id) } });
+    if (existing) {
+      if (existing.userId !== user.id) {
+        return NextResponse.json({ error: "This channel was already submitted by another user." }, { status: 409 });
+      }
+      if (existing.status !== "REJECTED") {
+        return NextResponse.json({ error: "You already submitted this channel." }, { status: 409 });
+      }
+      // Resubmit after a rejection
+      const channel = await prisma.channel.update({
+        where: { id: existing.id },
+        data: { status: "PENDING", rejectReason: null, reviewedAt: null, reviewedBy: null },
+      });
+      return NextResponse.json({ channel }, { status: 200 });
+    }
+
+    const count = await prisma.channel.count({ where: { userId: user.id } });
+    if (count >= MAX_CHANNELS_PER_USER) {
       return NextResponse.json(
-        { error: "Add the bot to the channel as an admin with permission to post messages, then try again." },
+        { error: `You can submit up to ${MAX_CHANNELS_PER_USER} channels. Remove one to add another.` },
         { status: 400 }
       );
     }
 
-    const member = await tg<{ status: string }>("getChatMember", {
-      chat_id: chat.id,
-      user_id: Number(user.telegramId),
-    });
-    if (!["creator", "administrator"].includes(member.status)) {
-      return NextResponse.json({ error: "You must be an admin of this channel." }, { status: 403 });
-    }
-
-    const existing = await prisma.channel.findUnique({ where: { chatId: String(chat.id) } });
-    if (existing && existing.userId !== user.id) {
-      return NextResponse.json({ error: "This channel is already connected by another user." }, { status: 409 });
-    }
-
-    const channel = await prisma.channel.upsert({
-      where: { chatId: String(chat.id) },
-      update: { title: chat.title ?? handle, username: chat.username ?? null, active: true, ...(message && { message }) },
-      create: {
+    const channel = await prisma.channel.create({
+      data: {
         chatId: String(chat.id),
         title: chat.title ?? handle,
         username: chat.username ?? null,
-        message,
         userId: user.id,
       },
     });
     return NextResponse.json({ channel }, { status: 201 });
   } catch (e) {
     if (e instanceof TgError) {
-      const msg = e.code === 400 ? "Channel not found. Check the username and try again." : e.message;
-      return NextResponse.json({ error: msg }, { status: 400 });
+      return NextResponse.json({ error: "Channel not found. Check the username and try again." }, { status: 400 });
     }
     throw e;
   }

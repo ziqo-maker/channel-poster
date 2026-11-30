@@ -1,22 +1,38 @@
-import type { Channel } from "@prisma/client";
+import { REWARD_LABEL } from "./config";
 
-const DEFAULT_POSTS = [
-  "Good morning! Here's your daily dose of motivation: small steps every day add up.",
-  "Daily reminder: done is better than perfect.",
-  "Fresh day, fresh start. What will you build today?",
-  "Tip of the day: take a short break, drink some water, then get back to it.",
-  "Consistency beats intensity. Show up today.",
-  "Learn one new thing today and share it with someone.",
-  "Weekend energy: rest well and come back stronger.",
+// Plain text only: captions are sent with parse_mode=HTML, so avoid < > and &.
+const DEFAULT_MESSAGES = [
+  "Good morning! A new day, a new promo code.",
+  "Daily reminder: small steps add up. Here’s today’s promo code.",
+  "Fresh day, fresh code. Grab it before it expires.",
+  "Today’s promo code is here. Share it with a friend.",
+  "Consistency pays off. Today’s code is below.",
+  "New day, new chance to earn. Today’s code is below.",
+  "Weekend bonus: today’s promo code is live.",
 ];
 
-/** The channel's own message if set, otherwise a default that rotates daily. */
-export function buildDailyPost(channel: Pick<Channel, "message">, now = new Date()): string {
-  if (channel.message?.trim()) return channel.message.trim();
+export function buildCaption(code: string, expiresAt: Date, now = new Date()): string {
   const dayOfYear = Math.floor(
     (Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
       Date.UTC(now.getUTCFullYear(), 0, 0)) /
       86_400_000
   );
-  return DEFAULT_POSTS[dayOfYear % DEFAULT_POSTS.length];
+  const base = DEFAULT_MESSAGES[dayOfYear % DEFAULT_MESSAGES.length];
+  const lastDay = new Date(expiresAt.getTime() - 1).toISOString().slice(0, 10);
+
+  return (
+    `${base}\n\n` +
+    `🎁 Promo code: <code>${code}</code>\n` +
+    `Redeem it in the mini-app. You and this channel’s owner each earn ${REWARD_LABEL} USDT.\n` +
+    `Valid until ${lastDay} (UTC).`
+  );
+}
+
+/** Inline button that opens the mini-app with the code prefilled. */
+export function redeemMarkup(code: string) {
+  const bot = process.env.BOT_USERNAME;
+  if (!bot) return undefined;
+  const app = process.env.MINI_APP_SHORT_NAME;
+  const url = app ? `https://t.me/${bot}/${app}?startapp=${code}` : `https://t.me/${bot}`;
+  return { inline_keyboard: [[{ text: "Redeem code", url }]] };
 }

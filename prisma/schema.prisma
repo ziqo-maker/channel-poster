@@ -7,30 +7,90 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum ChannelStatus {
+  PENDING   // submitted, waiting for admin review
+  APPROVED  // approved, waiting for the owner to add the bot as admin and verify
+  ACTIVE    // verified, receives a daily promo post
+  PAUSED    // owner paused posting
+  REJECTED
+}
+
+enum LedgerType {
+  REDEEM_USER   // reward for the user who redeemed a code
+  REDEEM_OWNER  // reward for the owner of the channel the code came from
+}
+
 model User {
-  id         Int       @id @default(autoincrement())
-  telegramId String    @unique @db.VarChar(32)
-  firstName  String?   @db.VarChar(255)
-  username   String?   @db.VarChar(64)
-  createdAt  DateTime  @default(now())
-  channels   Channel[]
+  id          Int           @id @default(autoincrement())
+  telegramId  String        @unique @db.VarChar(32)
+  firstName   String?       @db.VarChar(255)
+  username    String?       @db.VarChar(64)
+  balance     Decimal       @default(0) @db.Decimal(18, 8)
+  createdAt   DateTime      @default(now())
+  channels    Channel[]
+  redemptions Redemption[]
+  ledger      LedgerEntry[]
 }
 
 model Channel {
-  id           Int       @id @default(autoincrement())
-  chatId       String    @unique @db.VarChar(32)
-  title        String    @db.VarChar(255)
-  username     String?   @db.VarChar(64)
-  message      String?   @db.Text
-  active       Boolean   @default(true)
+  id           Int           @id @default(autoincrement())
+  chatId       String        @unique @db.VarChar(32)
+  title        String        @db.VarChar(255)
+  username     String?       @db.VarChar(64)
+  status       ChannelStatus @default(PENDING)
+  rejectReason String?       @db.VarChar(500)
+  reviewedBy   String?       @db.VarChar(32)
+  reviewedAt   DateTime?
   lastPostedAt DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime      @default(now())
   userId       Int
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promoCodes   PromoCode[]
   logs         PostLog[]
 
   @@index([userId])
-  @@index([active, lastPostedAt])
+  @@index([status, lastPostedAt])
+}
+
+model PromoCode {
+  id          Int          @id @default(autoincrement())
+  channelId   Int
+  code        String       @unique @db.VarChar(16)
+  forDate     DateTime     @db.Date
+  expiresAt   DateTime
+  messageId   Int?
+  createdAt   DateTime     @default(now())
+  channel     Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  redemptions Redemption[]
+
+  @@unique([channelId, forDate])
+}
+
+model Redemption {
+  id          Int           @id @default(autoincrement())
+  promoCodeId Int
+  userId      Int
+  amount      Decimal       @db.Decimal(18, 8) // paid to the user AND to the channel owner
+  createdAt   DateTime      @default(now())
+  promoCode   PromoCode     @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledger      LedgerEntry[]
+
+  @@unique([promoCodeId, userId])
+  @@index([userId, createdAt])
+}
+
+model LedgerEntry {
+  id           Int         @id @default(autoincrement())
+  userId       Int
+  type         LedgerType
+  amount       Decimal     @db.Decimal(18, 8)
+  redemptionId Int?
+  createdAt    DateTime    @default(now())
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redemption   Redemption? @relation(fields: [redemptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
 }
 
 model PostLog {

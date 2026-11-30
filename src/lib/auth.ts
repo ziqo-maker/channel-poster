@@ -2,6 +2,14 @@ import { NextRequest } from "next/server";
 import { prisma } from "./prisma";
 import { verifyInitData } from "./telegram";
 
+export function isAdmin(telegramId: string) {
+  return (process.env.ADMIN_TELEGRAM_IDS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .includes(telegramId);
+}
+
 /** Returns the signed-in user (created on first visit) or null. */
 export async function requireUser(req: NextRequest) {
   const tgUser = verifyInitData(req.headers.get("x-telegram-init-data") ?? "");
@@ -16,4 +24,9 @@ export async function requireUser(req: NextRequest) {
       username: tgUser.username ?? null,
     },
   });
+}
+
+export async function requireAdmin(req: NextRequest) {
+  const user = await requireUser(req);
+  return user && isAdmin(user.telegramId) ? user : null;
 }

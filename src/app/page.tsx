@@ -2,15 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+type Status = "PENDING" | "APPROVED" | "ACTIVE" | "PAUSED" | "REJECTED";
 type Channel = {
   id: number;
   chatId: string;
   title: string;
   username: string | null;
-  message: string | null;
-  active: boolean;
+  status: Status;
+  rejectReason: string | null;
   lastPostedAt: string | null;
 };
+type Pending = Channel & { user: { firstName: string | null; username: string | null } };
+type Me = {
+  user: { firstName: string | null; balance: string; isAdmin: boolean };
+  reward: string;
+  ledger: { id: number; type: "REDEEM_USER" | "REDEEM_OWNER"; amount: string; createdAt: string }[];
+};
+type Tab = "channels" | "redeem" | "review";
 
 declare global {
   interface Window {
@@ -21,11 +29,15 @@ declare global {
 
 export default function Home() {
   const [initData, setInitData] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("channels");
+  const [me, setMe] = useState<Me | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [pending, setPending] = useState<Pending[]>([]);
   const [handle, setHandle] = useState("");
-  const [message, setMessage] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const wa = window.Telegram?.WebApp;
@@ -33,6 +45,11 @@ export default function Home() {
       wa.ready();
       wa.expand();
       setInitData(wa.initData);
+      const start: string | undefined = wa.initDataUnsafe?.start_param;
+      if (start) {
+        setCode(start.toUpperCase());
+        setTab("redeem");
+      }
     } else {
       setInitData("");
     }
@@ -51,27 +68,30 @@ export default function Home() {
     [initData]
   );
 
-  const load = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const data = await api("/api/channels");
-      setChannels(data.channels);
+      const [m, c] = await Promise.all([api("/api/me"), api("/api/channels")]);
+      setMe(m);
+      setChannels(c.channels);
+      if (m.user.isAdmin) setPending((await api("/api/admin/channels")).channels);
     } catch (e) {
       setError((e as Error).message);
     }
   }, [api]);
 
   useEffect(() => {
-    if (initData) load();
-  }, [initData, load]);
+    if (initData) refresh();
+  }, [initData, refresh]);
 
-  async function addChannel() {
+  /** Runs an action, shows its error/notice, then reloads data. */
+  async function run(fn: () => Promise<string | void>) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      await api("/api/channels", { method: "POST", body: JSON.stringify({ channel: handle, message }) });
-      setHandle("");
-      setMessage("");
-      await load();
+      const msg = await fn();
+      if (msg) setNotice(msg);
+      await refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -79,122 +99,250 @@ export default function Home() {
     }
   }
 
-  async function update(id: number, patch: Partial<Pick<Channel, "active" | "message">>) {
-    setError("");
-    try {
-      await api(`/api/channels/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+  const submitChannel = (channel: string) =>
+    run(async () => {
+      await api("/api/channels", { method: "POST", body: JSON.stringify({ channel }) });
+      setHandle("");
+      return "Submitted. You’ll get a message here when it’s reviewed.";
+    });
 
-  async function remove(id: number) {
-    setError("");
-    try {
+  const channelAction = (id: number, action: "pause" | "resume") =>
+    run(async () => {
+      await api(`/api/channels/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
+    });
+
+  const verify = (id: number) =>
+    run(async () => {
+      await api(`/api/channels/${id}/verify`, { method: "POST" });
+      return "Verified. The bot will post the first promo code in the next daily run.";
+    });
+
+  const remove = (id: number) =>
+    run(async () => {
       await api(`/api/channels/${id}`, { method: "DELETE" });
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+    });
+
+  const redeem = () =>
+    run(async () => {
+      const r = await api("/api/promo/redeem", { method: "POST", body: JSON.stringify({ code }) });
+      setCode("");
+      return `Code redeemed. You earned ${r.reward} USDT, and so did the channel owner.`;
+    });
+
+  const review = (id: number, action: "approve" | "reject", reason: string) =>
+    run(async () => {
+      await api(`/api/admin/channels/${id}`, { method: "PATCH", body: JSON.stringify({ action, reason }) });
+    });
 
   if (initData === null) return <main />;
 
   if (!initData) {
     return (
       <main>
-        <h1>Daily Channel Poster</h1>
-        <p className="hint">Open this app from your Telegram bot to connect channels.</p>
+        <h1>Daily Promo Channels</h1>
+        <p className="hint">Open this app from Telegram to connect channels and redeem codes.</p>
       </main>
     );
   }
 
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "channels", label: "My channels" },
+    { id: "redeem", label: "Redeem" },
+    ...(me?.user.isAdmin ? [{ id: "review" as Tab, label: `Review${pending.length ? ` (${pending.length})` : ""}` }] : []),
+  ];
+
   return (
     <main>
-      <h1>Daily Channel Poster</h1>
-      <p className="hint">Connect a channel and the bot posts to it once a day.</p>
-
-      <div className="form">
-        <input
-          value={handle}
-          onChange={(e) => setHandle(e.target.value)}
-          placeholder="@yourchannel"
-          aria-label="Channel username or link"
-          autoCapitalize="none"
-        />
-        <textarea
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="Daily post text (optional — leave empty to use the bot's default posts)"
-          aria-label="Daily post text"
-          maxLength={4096}
-        />
-        <button onClick={addChannel} disabled={busy || !handle.trim()}>
-          {busy ? "Checking channel…" : "Connect channel"}
-        </button>
-        {error && <p className="error" role="alert">{error}</p>}
+      <div className="top">
+        <div>
+          <h1>Daily Promo Channels</h1>
+          <p className="hint">Daily promo codes for approved channels.</p>
+        </div>
+        <div className="balance">
+          <div className="amount">{me?.user.balance ?? "0.00000"}</div>
+          <div className="hint">USDT earned</div>
+        </div>
       </div>
 
-      <h2>Your channels</h2>
-      {channels.length === 0 ? (
-        <div className="empty">No channels yet. Add the bot as an admin of your channel, then connect it above.</div>
-      ) : (
-        <div className="list">
-          {channels.map((c) => (
-            <ChannelCard key={c.id} channel={c} onUpdate={update} onRemove={remove} />
-          ))}
-        </div>
+      <div className="tabs" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              setTab(t.id);
+              setError("");
+              setNotice("");
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+
+      {tab === "channels" && (
+        <>
+          <div className="form">
+            <input
+              value={handle}
+              onChange={(e) => setHandle(e.target.value)}
+              placeholder="@yourchannel"
+              aria-label="Channel username or link"
+              autoCapitalize="none"
+            />
+            <button onClick={() => submitChannel(handle)} disabled={busy || !handle.trim()}>
+              {busy ? "Submitting…" : "Submit for review"}
+            </button>
+          </div>
+
+          <h2>Your channels</h2>
+          {channels.length === 0 ? (
+            <div className="empty">No channels yet. Submit a public channel above and we’ll review it.</div>
+          ) : (
+            <div className="list">
+              {channels.map((c) => (
+                <div className="card" key={c.id}>
+                  <div className="row">
+                    <div>
+                      <div className="title">{c.title}</div>
+                      <div className="hint">{c.username ? `@${c.username}` : c.chatId}</div>
+                    </div>
+                    <StatusLabel status={c.status} />
+                  </div>
+
+                  {c.status === "PENDING" && <p className="hint">We’ll message you here once it’s reviewed.</p>}
+                  {c.status === "APPROVED" && (
+                    <p className="note">
+                      Approved. Add this bot to your channel as an admin with permission to post messages, then tap Verify.
+                    </p>
+                  )}
+                  {c.status === "REJECTED" && (
+                    <p className="note">{c.rejectReason ? `Rejected: ${c.rejectReason}` : "Rejected."}</p>
+                  )}
+                  {c.status === "ACTIVE" && c.lastPostedAt && (
+                    <p className="hint">Last post {new Date(c.lastPostedAt).toLocaleDateString()}</p>
+                  )}
+
+                  <div className="actions">
+                    {c.status === "APPROVED" && <button onClick={() => verify(c.id)} disabled={busy}>Verify bot access</button>}
+                    {c.status === "ACTIVE" && <button className="ghost" onClick={() => channelAction(c.id, "pause")}>Pause</button>}
+                    {c.status === "PAUSED" && <button className="ghost" onClick={() => channelAction(c.id, "resume")}>Resume</button>}
+                    {c.status === "REJECTED" && c.username && (
+                      <button className="ghost" onClick={() => submitChannel(`@${c.username}`)}>Resubmit</button>
+                    )}
+                    <button className="danger" onClick={() => remove(c.id)}>Remove</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "redeem" && (
+        <>
+          <div className="form">
+            <input
+              className="code-input"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="Promo code"
+              aria-label="Promo code"
+              autoCapitalize="characters"
+              maxLength={16}
+            />
+            <button onClick={redeem} disabled={busy || !code.trim()}>
+              {busy ? "Redeeming…" : `Redeem and earn ${me?.reward ?? "0.00050"} USDT`}
+            </button>
+            <p className="hint">You must be subscribed to the channel that posted the code. The channel owner earns the same amount.</p>
+          </div>
+
+          <h2>Recent earnings</h2>
+          {!me || me.ledger.length === 0 ? (
+            <div className="empty">Nothing yet. Redeem a code from a channel you follow.</div>
+          ) : (
+            <div className="ledger">
+              {me.ledger.map((l) => (
+                <div className="row" key={l.id}>
+                  <div>
+                    <div>{l.type === "REDEEM_USER" ? "You redeemed a code" : "Your channel’s code was redeemed"}</div>
+                    <div className="hint">{new Date(l.createdAt).toLocaleString()}</div>
+                  </div>
+                  <span className="plus">+{l.amount}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "review" && me?.user.isAdmin && (
+        <>
+          <h2>Waiting for review</h2>
+          {pending.length === 0 ? (
+            <div className="empty">No channels are waiting for review.</div>
+          ) : (
+            <div className="list">
+              {pending.map((c) => (
+                <ReviewCard key={c.id} channel={c} busy={busy} onReview={review} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </main>
   );
 }
 
-function ChannelCard({
-  channel,
-  onUpdate,
-  onRemove,
-}: {
-  channel: Channel;
-  onUpdate: (id: number, patch: Partial<Pick<Channel, "active" | "message">>) => void;
-  onRemove: (id: number) => void;
-}) {
-  const [draft, setDraft] = useState(channel.message ?? "");
-  const dirty = draft.trim() !== (channel.message ?? "");
+function StatusLabel({ status }: { status: Status }) {
+  const text: Record<Status, string> = {
+    PENDING: "In review",
+    APPROVED: "Approved",
+    ACTIVE: "Posting daily",
+    PAUSED: "Paused",
+    REJECTED: "Rejected",
+  };
+  return <span className={status === "ACTIVE" || status === "APPROVED" ? "status" : "status off"}>{text[status]}</span>;
+}
 
+function ReviewCard({
+  channel,
+  busy,
+  onReview,
+}: {
+  channel: Pending;
+  busy: boolean;
+  onReview: (id: number, action: "approve" | "reject", reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
   return (
     <div className="card">
-      <div className="row">
-        <div>
-          <div className="title">{channel.title}</div>
-          <div className="hint">
-            {channel.username ? `@${channel.username}` : channel.chatId}
-            {channel.lastPostedAt && ` · last post ${new Date(channel.lastPostedAt).toLocaleDateString()}`}
-          </div>
+      <div>
+        <div className="title">{channel.title}</div>
+        <div className="hint">
+          {channel.username ? (
+            <a href={`https://t.me/${channel.username}`} target="_blank" rel="noreferrer">@{channel.username}</a>
+          ) : (
+            channel.chatId
+          )}
+          {" · submitted by "}
+          {channel.user.username ? `@${channel.user.username}` : channel.user.firstName ?? "unknown"}
         </div>
-        <span className={channel.active ? "status" : "status off"}>{channel.active ? "Posting daily" : "Paused"}</span>
       </div>
-
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder="Default daily posts"
-        aria-label={`Daily post text for ${channel.title}`}
-        maxLength={4096}
+      <input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Reason (only used if you reject)"
+        aria-label={`Rejection reason for ${channel.title}`}
+        maxLength={500}
       />
-
       <div className="actions">
-        {dirty && (
-          <button className="ghost" onClick={() => onUpdate(channel.id, { message: draft })}>
-            Save text
-          </button>
-        )}
-        <button className="ghost" onClick={() => onUpdate(channel.id, { active: !channel.active })}>
-          {channel.active ? "Pause" : "Resume"}
-        </button>
-        <button className="danger" onClick={() => onRemove(channel.id)}>
-          Remove
-        </button>
+        <button className="danger" disabled={busy} onClick={() => onReview(channel.id, "reject", reason)}>Reject</button>
+        <button disabled={busy} onClick={() => onReview(channel.id, "approve", "")}>Approve</button>
       </div>
     </div>
   );
