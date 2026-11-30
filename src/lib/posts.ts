@@ -2,13 +2,13 @@ import { USER_REWARD_LABEL, OWNER_REWARD_LABEL, MAX_REWARDED_REDEMPTIONS_PER_COD
 
 // Plain text only: captions are sent with parse_mode=HTML, so avoid < > and &.
 const DEFAULT_MESSAGES = [
-  "Good morning! A new day, a new promo code.",
-  "Daily reminder: small steps add up. Here’s today’s promo code.",
-  "Fresh day, fresh code. Grab it before it expires.",
-  "Today’s promo code is here. Share it with a friend.",
-  "Consistency pays off. Today’s code is below.",
-  "New day, new chance to earn. Today’s code is below.",
-  "Weekend bonus: today’s promo code is live.",
+ "Good morning! ☀️ A new day, a new promo code 🎁.",
+"Daily reminder: 🔔 Small steps add up 📈. Here’s today’s promo code 🎁.",
+"Fresh day, fresh code 🌅. Grab it before it expires ⏳.",
+"Today’s promo code is here 🎁. Share it with a friend 🤝.",
+"Consistency pays off 💪📈. Today’s code is below 👇.",
+"New day, new chance to earn 🌅. Today’s code is below 👇.",
+"Weekend bonus 🎉: today’s promo code is live 🎁."
 ];
 
 export function buildCaption(code: string, expiresAt: Date, now = new Date()): string {
@@ -41,7 +41,7 @@ export function buildTestCaption(code: string): string {
   const lastDay = new Date(expiresAt.getTime() - 1).toISOString().slice(0, 10);
   
   return (
-    `🌅 ${base} 👇 \n\n` +
+    `${base} \n\n` +
     `🎁 Promo code: <code>${code}</code>\n\n` +
     `🏆 The first 75 users to complete this will earn 0.00125 USDT each.\n` +
     `🎉 Redeem your code and claim your FREE USDT before all rewards are claimed!\n\n` +
