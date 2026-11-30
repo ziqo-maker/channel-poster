@@ -8,7 +8,9 @@ Next.js + TypeScript mini-app with Prisma + MySQL.
 2. **Submit the channel** (`@username`). The server checks that the bot is an admin with "Post messages" and that the submitter is an admin of the channel. Status: `PENDING`.
 3. **Review.** Admins (Telegram IDs in `ADMIN_TELEGRAM_IDS`) approve or reject in the **Review** tab. On approval the server re-checks the bot's access, status becomes `ACTIVE`, and the owner gets a DM.
 4. **Test post.** For approved channels (`ACTIVE` or `PAUSED`) the owner can tap **Send test post**. It posts the same image and caption with a sample code (`SAMPLE`) that can't be redeemed. One test per channel per 60 seconds.
-5. **Daily post.** The cron job posts a default message + an image with that day's unique code and a **Redeem code** button that opens the mini-app with the code prefilled.
+5. **Daily post.** The cron job posts a default message + a **JPG image** with that day's unique code on it, and a **Redeem code** button that opens the mini-app with the code prefilled.
+
+   **Custom image:** in the **Admin** tab an admin uploads a JPG (at least 640×360, up to 4 MB). It is resized to 1280×720, stored in MySQL (`PromoTemplate`) and used as the background of every post and test post; the promo code is drawn on top of a dark plate so it stays readable. *Use default image* removes it.
 6. **Redeem.** The user **and** the channel owner each get **0.00050 USDT**, written in one DB transaction to `Redemption`, `LedgerEntry` and `User.balance`.
 
 Statuses: `PENDING` → `ACTIVE` ⇄ `PAUSED`; `REJECTED` (can resubmit); `BOT_REMOVED` (bot lost admin access; owner re-adds it and taps Verify).
@@ -60,7 +62,8 @@ Withdrawals/payouts. Balances live in `User.balance` with a full `LedgerEntry` h
 | Redeem code + rewards | `src/app/api/promo/redeem/route.ts` |
 | Balance + history | `src/app/api/me/route.ts` |
 | Daily poster | `src/app/api/cron/daily/route.ts` |
-| Promo image | `src/lib/promo-image.tsx` |
+| Promo image (JPG: custom background + code) | `src/lib/promo-image.tsx` |
+| Upload / preview / reset the custom image | `src/app/api/admin/template/route.ts` |
 | Caption, button | `src/lib/posts.ts` |
 | Code generation | `src/lib/promo.ts` |
 | Reward amount, limits | `src/lib/config.ts` |

@@ -20,6 +20,7 @@ type Me = {
   ledger: { id: number; type: "REDEEM_USER" | "REDEEM_OWNER"; amount: string; createdAt: string }[];
 };
 type Tab = "channels" | "redeem" | "review";
+type Template = { hasCustom: boolean; preview: string | null };
 
 declare global {
   interface Window {
@@ -34,6 +35,7 @@ export default function Home() {
   const [me, setMe] = useState<Me | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  const [template, setTemplate] = useState<Template | null>(null);
   const [handle, setHandle] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,6 +85,18 @@ export default function Home() {
   useEffect(() => {
     if (initData) refresh();
   }, [initData, refresh]);
+
+  const loadTemplate = useCallback(async () => {
+    try {
+      setTemplate(await api("/api/admin/template"));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    if (tab === "review" && me?.user.isAdmin) loadTemplate();
+  }, [tab, me?.user.isAdmin, loadTemplate]);
 
   /** Runs an action, shows its error/notice, then reloads data. */
   async function run(fn: () => Promise<string | void>) {
@@ -153,6 +167,28 @@ export default function Home() {
       await api(`/api/admin/channels/${id}`, { method: "PATCH", body: JSON.stringify({ action, reason }) });
     });
 
+  const uploadTemplate = (file: File) =>
+    run(async () => {
+      const form = new FormData();
+      form.append("image", file);
+      const res = await fetch("/api/admin/template", {
+        method: "POST",
+        headers: { "x-telegram-init-data": initData ?? "" },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Upload failed. Try again.");
+      await loadTemplate();
+      return "Image updated. New posts will use it.";
+    });
+
+  const removeTemplate = () =>
+    run(async () => {
+      await api("/api/admin/template", { method: "DELETE" });
+      await loadTemplate();
+      return "Back to the default image.";
+    });
+
   if (initData === null) return <main />;
 
   if (!initData) {
@@ -167,7 +203,7 @@ export default function Home() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "channels", label: "My channels" },
     { id: "redeem", label: "Redeem" },
-    ...(me?.user.isAdmin ? [{ id: "review" as Tab, label: `Review${pending.length ? ` (${pending.length})` : ""}` }] : []),
+    ...(me?.user.isAdmin ? [{ id: "review" as Tab, label: `Admin${pending.length ? ` (${pending.length})` : ""}` }] : []),
   ];
 
   return (
@@ -326,6 +362,36 @@ export default function Home() {
               ))}
             </div>
           )}
+
+          <h2>Post image</h2>
+          <div className="card">
+            {template?.preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="preview" src={template.preview} alt="Preview of the daily post image" />
+            ) : (
+              <p className="hint">Loading preview…</p>
+            )}
+            <p className="hint">
+              {template?.hasCustom ? "Custom JPG in use." : "Default background in use."} Every post adds that day’s
+              promo code on top of this image. JPG, at least 640×360, up to 4 MB.
+            </p>
+            <input
+              type="file"
+              accept="image/jpeg"
+              aria-label="Upload a JPG for the daily post image"
+              disabled={busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) uploadTemplate(f);
+                e.target.value = "";
+              }}
+            />
+            {template?.hasCustom && (
+              <div className="actions">
+                <button className="danger" disabled={busy} onClick={removeTemplate}>Use default image</button>
+              </div>
+            )}
+          </div>
         </>
       )}
     </main>

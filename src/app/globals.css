@@ -88,3 +88,5 @@ a { color: var(--link); }
 .step h3 { margin: 0; font-size: 16px; }
 .actions.wrap { flex-wrap: wrap; }
 .status.bad { color: var(--danger); }
+
+.preview { width: 100%; display: block; border-radius: 10px; }

@@ -61,10 +61,10 @@ export async function tg<T>(method: string, params: Record<string, unknown> = {}
   return parse<T>(res);
 }
 
-/** Sends a PNG (uploaded directly, no public URL needed) with an HTML caption. */
+/** Sends a JPEG (uploaded directly, no public URL needed) with an HTML caption. */
 export async function tgSendPhoto(opts: {
   chatId: string | number;
-  photo: ArrayBuffer;
+  photo: Uint8Array;
   caption: string;
   replyMarkup?: unknown;
 }) {
@@ -72,7 +72,7 @@ export async function tgSendPhoto(opts: {
   form.append("chat_id", String(opts.chatId));
   form.append("caption", opts.caption);
   form.append("parse_mode", "HTML");
-  form.append("photo", new Blob([opts.photo], { type: "image/png" }), "promo.png");
+  form.append("photo", new Blob([new Uint8Array(opts.photo)], { type: "image/jpeg" }), "promo.jpg");
   if (opts.replyMarkup) form.append("reply_markup", JSON.stringify(opts.replyMarkup));
 
   const res = await fetch(`https://api.telegram.org/bot${token()}/sendPhoto`, {

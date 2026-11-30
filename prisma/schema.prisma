@@ -105,3 +105,12 @@ model PostLog {
 
   @@index([channelId])
 }
+
+/// The custom JPG used as the background of every daily/test post (single row, id = 1).
+/// When empty, a plain default background is used.
+model PromoTemplate {
+  id         Int      @id
+  image      Bytes
+  uploadedBy String?  @db.VarChar(32)
+  updatedAt  DateTime @updatedAt
+}
