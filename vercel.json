@@ -3,12 +3,7 @@
   "schedules": {
     "daily-report": {
       "schedule": "0 * * * *",
-      "path": "/api/cron/dail",
-      "requestMethod": "GET"
-    },
-    "cleanup": {
-      "schedule": "0 * * * *",
-      "path": "/api/cleanup",
+      "path": "/api/cron/daily",
       "requestMethod": "GET"
     }
   }
