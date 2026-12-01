@@ -83,7 +83,7 @@ export async function renderPromoImage(code: string, opts: { test?: boolean } = 
   );
   const stripFit = await sharp(strip).resize(W, stripPx, { fit: "fill" }).png().toBuffer();
 
-  return sharp({ create: { width: W, height: H + stripPx, channels: 3, background: { r, g, b } } })
+  return sharp({ create: { width: W, height: H, channels: 3, background: { r, g, b } } })
     .composite([
       { input: picture, left: 0, top: 0 },
       // { input: stripFit, left: 0, top: H },
