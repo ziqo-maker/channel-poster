@@ -86,7 +86,7 @@ export async function renderPromoImage(code: string, opts: { test?: boolean } = 
   return sharp({ create: { width: W, height: H + stripPx, channels: 3, background: { r, g, b } } })
     .composite([
       { input: picture, left: 0, top: 0 },
-      { input: stripFit, left: 0, top: H },
+      // { input: stripFit, left: 0, top: H },
     ])
     .jpeg({ quality: 88 })
     .toBuffer();
