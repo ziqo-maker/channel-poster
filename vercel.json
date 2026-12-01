@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "daily-report": {
-      "schedule": "20 20 * * *",
+      "schedule": "20 * * * *",
       "path": "/api/cron/dail",
       "requestMethod": "GET"
     },
