@@ -1,7 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    { "path": "/api/cron/daily", "schedule": "20 20 * * *" },
-    { "path": "/api/cleanup", "schedule": "0 * * * *" }
-  ]
+  "schedules": {
+    "daily-report": {
+      "schedule": "20 20 * * *",
+      "path": "/api/cron/dail",
+      "requestMethod": "GET"
+    },
+    "cleanup": {
+      "schedule": "0 * * * *",
+      "path": "/api/cleanup",
+      "requestMethod": "GET"
+    }
+  }
 }
